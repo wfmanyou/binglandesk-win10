@@ -1,0 +1,18 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+artifacts/
+*.user
+
+# Local upstream research clones and downloaded official binaries are not
+# production dependencies and may contain their own Git metadata.
+upstream/
+
+# Kept on this machine only, not published: real-desktop screenshots, design
+# targets and local tool state.
+design-lab/audit/
+design-lab/targets/
+.claude/
+.dispatch/
+.zcode/
