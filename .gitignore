@@ -16,3 +16,6 @@ design-lab/targets/
 .claude/
 .dispatch/
 .zcode/
+
+# GitHub Actions workflows depend on upstream secrets; keep local copies only
+.github/workflows/
