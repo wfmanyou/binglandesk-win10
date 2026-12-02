@@ -19,3 +19,5 @@ design-lab/targets/
 
 # GitHub Actions workflows depend on upstream secrets; keep local copies only
 .github/workflows/
+
+.git-*.txt
