@@ -4,15 +4,15 @@
   <img src="docs/images/brand-header.png" width="880" alt="BingLan Desktop: desktop info cards, to-dos with weekly calendar, file groups, and dock for Windows 11">
 </p>
 
-# BingLan Desktop
+# BingLan Desktop (Windows 10 Compatible Edition)
 
-[简体中文](README.md) · [Download](https://github.com/keros68/binglan/releases/latest) · [Get started](#get-started) · [User guide (Chinese)](docs/USER-GUIDE.md) · [Development (Chinese)](docs/DEVELOPMENT.md) · [License](#license)
+[简体中文](README.md) · [Download](https://github.com/wfmanyou/binglandesk-win10/releases/latest) · [Get started](#get-started) · [User guide (Chinese)](docs/USER-GUIDE.md) · [Development (Chinese)](docs/DEVELOPMENT.md) · [License](#license)
 
-**Manage desktop info cards, to-dos, file groups, a dock, and the taskbar on Windows 11 from one app.**
+**Manage desktop info cards, to-dos, file groups, a dock, and the taskbar on Windows 10 from one app.**
 
 </div>
 
-BingLan Desktop (冰蓝桌面) is a Windows 11 desktop companion built with .NET 10 and WPF. It replaces separate tools for desktop info widgets, file organizing, a dock, and taskbar styling. The desktop modules share a main process, one tray icon, and one settings window.
+BingLan Desktop (冰蓝桌面) is a Windows 10 desktop companion built with .NET 10 and WPF, deeply tuned for native Windows 10 taskbar, system tray, and desktop interaction. It replaces separate tools for desktop info widgets, file organizing, a dock, and taskbar styling. The desktop modules share a main process, one tray icon, and one settings window.
 
 <p align="center">
   <img src="docs/images/desktop.jpg" alt="BingLan desktop: quick launch, folded file groups, centred clock, performance and weather, to-dos, greeting, and the dock">
@@ -50,15 +50,15 @@ The interface is in Simplified Chinese.
 
 ## Get started
 
-Stable version: [v0.8.1](https://github.com/keros68/binglan/releases/tag/v0.8.1) · [Installer](https://github.com/keros68/binglan/releases/download/v0.8.1/BingLan-Setup-0.8.1.exe) · [Portable](https://github.com/keros68/binglan/releases/download/v0.8.1/BingLan-0.8.1-portable.zip). A standalone [compatibility tool](https://github.com/keros68/binglan/releases/download/v0.2.52/BingLan-0.2.52-tray-preview.zip) is also available; see the [guide (Chinese)](docs/TRAY-PREVIEW.md).
+Stable version: [v0.8.3](https://github.com/wfmanyou/binglandesk-win10/releases/tag/v0.8.3) · [Installer](https://github.com/wfmanyou/binglandesk-win10/releases/download/v0.8.3/BingLan-Setup-0.8.3.exe) · [Portable](https://github.com/wfmanyou/binglandesk-win10/releases/download/v0.8.3/BingLan-0.8.3-portable.zip).
 
-1. Open [Releases](https://github.com/keros68/binglan/releases/latest) and download `BingLan-Setup-*.exe` (installer) or `BingLan-*-portable.zip` (portable).
-2. Installer: run it — it installs for the current user and needs no administrator rights. Portable: unzip anywhere and run `BingLan.exe` inside. Both include the .NET runtime and are not code-signed yet, so Windows asks for confirmation on first run.
+1. Open [Releases](https://github.com/wfmanyou/binglandesk-win10/releases/latest) and download `BingLan-Setup-*.exe` (installer) or `BingLan-*-portable.zip` (portable).
+2. Installer: run it — it installs for the current user; the app runs as administrator (confirm the UAC prompt on launch). Portable: unzip anywhere and run `BingLan.exe` inside. Both include the .NET runtime and are not code-signed yet, so Windows asks for confirmation on first run.
 3. Portable: to update, download the new zip and overwrite — don't use the in-app update (it installs the setup version); don't run the portable and installed copies at the same time.
 4. On first launch, pick a layout and your common apps. Settings open from the tray icon or any card's right-click menu.
 5. Uninstall (installer version): click “卸载…” at the bottom of Settings → 通用设置, or search the Start menu for “卸载冰蓝桌面”. Portable: exit the app and delete its folder.
 
-Requires Windows 11 x64. Windows 10 version 2004 or later also works. The taskbar styles (transparent, blur, auto-hide) are implemented for it but not yet verified on a real Windows 10 machine, and the settings window has no Mica material. See the [user guide (Chinese)](docs/USER-GUIDE.md) for details.
+Requires Windows 10 x64 (version 2004 or later). This edition is natively tuned for the Windows 10 taskbar, system tray (notification area overflow), and desktop interaction. Windows 11 is unverified and may not be compatible. See the [user guide (Chinese)](docs/USER-GUIDE.md) for details.
 
 ## Privacy
 

@@ -35,11 +35,11 @@ public sealed class UpdateDownloadException(string message) : Exception(message)
 // GitHub Releases 客户端：只查询最新版本信息，不发送任何个人数据。
 public sealed class UpdateService
 {
-    public const string LatestReleaseEndpoint = "https://api.github.com/repos/keros68/binglan/releases/latest";
-    public const string LatestReleasePageEndpoint = "https://github.com/keros68/binglan/releases/latest";
-    public const string ReleaseByTagEndpointPrefix = "https://api.github.com/repos/keros68/binglan/releases/tags/";
-    public const string ReleaseTagPagePrefix = "https://github.com/keros68/binglan/releases/tag/";
-    public const string ReleaseDownloadPrefix = "https://github.com/keros68/binglan/releases/download/";
+    public const string LatestReleaseEndpoint = "https://api.github.com/repos/wfmanyou/binglandesk-win10/releases/latest";
+    public const string LatestReleasePageEndpoint = "https://github.com/wfmanyou/binglandesk-win10/releases/latest";
+    public const string ReleaseByTagEndpointPrefix = "https://api.github.com/repos/wfmanyou/binglandesk-win10/releases/tags/";
+    public const string ReleaseTagPagePrefix = "https://github.com/wfmanyou/binglandesk-win10/releases/tag/";
+    public const string ReleaseDownloadPrefix = "https://github.com/wfmanyou/binglandesk-win10/releases/download/";
     public static readonly TimeSpan AutoCheckInterval = TimeSpan.FromHours(24);
     public static readonly TimeSpan MaxRateLimitCooldown = TimeSpan.FromHours(2);
     public const long MaximumInstallerBytes = 200L * 1024 * 1024;
@@ -171,7 +171,7 @@ public sealed class UpdateService
             return false;
         }
 
-        const string tagPathPrefix = "/keros68/binglan/releases/tag/";
+        const string tagPathPrefix = "/wfmanyou/binglandesk-win10/releases/tag/";
         if (!resolved.AbsolutePath.StartsWith(tagPathPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -1033,7 +1033,7 @@ public sealed class UpdateService
         && uri.Scheme == Uri.UriSchemeHttps
         && uri.IsDefaultPort
         && string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
-        && uri.AbsolutePath.StartsWith("/keros68/binglan/releases/", StringComparison.OrdinalIgnoreCase);
+        && uri.AbsolutePath.StartsWith("/wfmanyou/binglandesk-win10/releases/", StringComparison.OrdinalIgnoreCase);
 
     private static UpdateAsset? ParseInstaller(JsonElement asset)
     {

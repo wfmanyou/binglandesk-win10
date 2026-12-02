@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using BingLan.App.Interop;
 using BingLan.App.Services;
 using BingLan.Core.Dock;
@@ -22,6 +23,22 @@ internal sealed record WindowCommandResult(
 
 internal static class WindowCommandService
 {
+    // 当前进程是否以管理员提权运行（manifest requireAdministrator 下恒为 true）
+    private static readonly bool CurrentProcessElevated = DetectCurrentProcessElevation();
+
+    private static bool DetectCurrentProcessElevation()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private const int ForegroundConfirmationPasses = 3;
     private const int ForegroundConfirmationDelayMs = 40;
     private const int ForegroundRequestLifetimeMs = 200;
@@ -145,7 +162,11 @@ internal static class WindowCommandService
             {
                 return new WindowCommandResult(false, string.Empty);
             }
-            if (!requestAccepted && (ShellSurfaceNativeMethods.IsWindowElevated(activationTarget)
+            // 提前放弃只在冰蓝自身未提权时成立（旧版 asInvoker：撞 UIPI 墙重试无意义）。
+            // 现在冰蓝以管理员运行（高完整性 → 中完整性不受限），重试通常能成功，
+            // 提前放弃反而造成"点了 Dock 图标切不到前台"。
+            if (!requestAccepted && !CurrentProcessElevated
+                && (ShellSurfaceNativeMethods.IsWindowElevated(activationTarget)
                     || ShellSurfaceNativeMethods.IsForegroundElevated()))
             {
                 break;

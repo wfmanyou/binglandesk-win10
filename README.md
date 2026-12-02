@@ -1,18 +1,18 @@
 <div align="center">
 
 <p align="center">
-  <img src="docs/images/brand-header.png" width="880" alt="冰蓝桌面：Windows 11 桌面信息、待办与周历、文件收纳盒与冰蓝 Dock">
+  <img src="docs/images/brand-header.png" width="880" alt="冰蓝桌面 Win10 兼容版：Windows 10 桌面信息、待办与周历、文件收纳盒与冰蓝 Dock">
 </p>
 
-# 冰蓝桌面
+# 冰蓝桌面 BingLan（Win10 兼容版）
 
-[English](README_en.md) · [下载](https://github.com/keros68/binglan/releases/latest) · [快速开始](#快速开始) · [使用说明](docs/USER-GUIDE.md) · [开发说明](docs/DEVELOPMENT.md) · [许可证](#许可证)
+[English](README_en.md) · [下载](https://github.com/wfmanyou/binglandesk-win10/releases/latest) · [快速开始](#快速开始) · [使用说明](docs/USER-GUIDE.md) · [开发说明](docs/DEVELOPMENT.md) · [许可证](#许可证)
 
-**在一个应用里管理 Windows 11 桌面上的信息卡片、待办、文件分组、Dock 和任务栏。**
+**在一个应用里管理 Windows 10 桌面上的信息卡片、待办、文件分组、Dock 和任务栏。**
 
 </div>
 
-冰蓝桌面是基于 .NET 10 与 WPF 的 Windows 11 桌面伴侣，替代原先分别用于桌面信息、文件收纳、Dock 和任务栏美化的多个工具。桌面模块共用一个主进程、一个托盘图标和一个设置中心。
+冰蓝桌面是基于 .NET 10 与 WPF 的 Windows 10 桌面伴侣，针对 Win10 原生任务栏、系统托盘与桌面交互做了深度兼容优化，替代原先分别用于桌面信息、文件收纳、Dock 和任务栏美化的多个工具。桌面模块共用一个主进程、一个托盘图标和一个设置中心。
 
 <p align="center">
   <img src="docs/images/desktop.jpg" alt="冰蓝桌面：快捷入口、折叠的文件收纳盒、居中时钟、性能与天气、待办、问候语和 Dock">
@@ -51,15 +51,15 @@
 
 ## 快速开始
 
-稳定版：[v0.8.1](https://github.com/keros68/binglan/releases/tag/v0.8.1) · [安装版](https://github.com/keros68/binglan/releases/download/v0.8.1/BingLan-Setup-0.8.1.exe) · [免安装版](https://github.com/keros68/binglan/releases/download/v0.8.1/BingLan-0.8.1-portable.zip)。另附[兼容性验收工具](https://github.com/keros68/binglan/releases/download/v0.2.52/BingLan-0.2.52-tray-preview.zip)，使用步骤见[托盘验收说明](docs/TRAY-PREVIEW.md)。
+稳定版：[v0.8.3](https://github.com/wfmanyou/binglandesk-win10/releases/tag/v0.8.3) · [安装版](https://github.com/wfmanyou/binglandesk-win10/releases/download/v0.8.3/BingLan-Setup-0.8.3.exe) · [免安装版](https://github.com/wfmanyou/binglandesk-win10/releases/download/v0.8.3/BingLan-0.8.3-portable.zip)。
 
-1. 打开 [Releases](https://github.com/keros68/binglan/releases/latest)，下载 `BingLan-Setup-*.exe`（安装版）或 `BingLan-*-portable.zip`（免安装版）。
-2. 安装版运行安装包，按当前用户安装，不需要管理员权限；免安装版解压到任意文件夹后运行其中的 `BingLan.exe`。两者均自带 .NET 运行时，尚未加入代码签名，首次运行需按 Windows 提示手动放行。
+1. 打开 [Releases](https://github.com/wfmanyou/binglandesk-win10/releases/latest)，下载 `BingLan-Setup-*.exe`（安装版）或 `BingLan-*-portable.zip`（免安装版）。
+2. 安装版运行安装包，按当前用户安装；应用以管理员身份运行（启动时按 UAC 提示确认）。免安装版解压到任意文件夹后运行其中的 `BingLan.exe`。两者均自带 .NET 运行时，尚未加入代码签名，首次运行需按 Windows 提示手动放行。
 3. 免安装版更新时重新下载 zip 覆盖，不要使用应用内“下载并安装”（它安装的是安装版）；与已安装版本不要同时运行。
 4. 首次启动后按引导选择布局和常用应用。之后可从托盘图标或卡片右键菜单打开设置中心。
 5. 卸载安装版：在设置“通用设置”页展开“更多选项”点“卸载…”，或在开始菜单搜索“卸载冰蓝桌面”；免安装版退出后删除文件夹即可。
 
-系统要求：Windows 11 x64；Windows 10 版本 2004 及以上可安装使用，任务栏样式（透明、模糊、自动隐藏）已接入但尚未经 Windows 10 真机验证，设置窗口不显示 Mica 材质。各模块的详细用法见[使用说明](docs/USER-GUIDE.md)。
+系统要求：Windows 10 x64（版本 2004 及以上）。本分支针对 Win10 原生任务栏、系统托盘（通知区域折叠区）与桌面交互做了原生兼容优化；Windows 11 未经验证，不保证兼容。各模块的详细用法见[使用说明](docs/USER-GUIDE.md)。
 
 ## 隐私
 

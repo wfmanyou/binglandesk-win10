@@ -36,7 +36,6 @@ RestartApplications=no
 Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
-Name: "startup"; Description: "登录 Windows 时启动冰蓝桌面"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [InstallDelete]
@@ -70,11 +69,10 @@ Name: "{autodesktop}\冰蓝桌面"; Filename: "{app}\BingLan.exe"; Tasks: deskto
 [Registry]
 ; The app's single startup entry; the app can switch it off. Uninstall removes it in
 ; CurUninstallStepChanged, only while it still starts this installation.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
-    ValueName: "BingLan"; ValueData: """{app}\BingLan.exe"""; Tasks: startup; Check: KeepsStartupChoice
-
 [Run]
-Filename: "{app}\BingLan.exe"; Description: "启动冰蓝桌面"; Flags: nowait postinstall skipifsilent; Check: IsVerifiedInstallation
+; shellexec：应用 manifest 为 requireAdministrator（错误 740），必须经 ShellExecute
+; 触发 UAC 提权后启动。开机自启动由应用内的计划任务机制管理（设置 → 通用），安装器不再写 Run 键。
+Filename: "{app}\BingLan.exe"; Description: "启动冰蓝桌面"; Flags: nowait postinstall skipifsilent shellexec; Check: IsVerifiedInstallation
 
 [Code]
 const
@@ -495,12 +493,7 @@ begin
   end;
 end;
 
-// An update keeps the startup choice made in the app: the entry is written again only
-// while it is still there.
-function KeepsStartupChoice(): Boolean;
-begin
-  Result := PackageFilesVerified and ((not IsUpdate) or RegValueExists(HKCU, RunKey, 'BingLan'));
-end;
+// 开机自启动改由应用内的计划任务机制管理（设置 → 通用），安装器不再写注册表 Run 键。
 
 // Personal data is only removed on an explicit "Yes" (the default is "No"), and it goes
 // to the Recycle Bin so an accidental answer can be undone.

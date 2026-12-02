@@ -279,9 +279,9 @@ internal static class TrayNativeShell
     private static HookProc? _mouseHookProc;
 
     /// <summary>
-    /// 主动清除之前实验残留在折叠区窗口上的 DWM 属性（暗色模式/accent 模糊）。
-    /// 这些属性挂在 Explorer 的窗口上，Explorer 不重启就一直在——只删我们的代码
-    /// 不等于窗口恢复原样，必须每次展开前显式重置为系统默认。
+    /// 展开前把折叠区窗口恢复系统默认外观：只清 DWM 暗色模式。
+    /// 注意不要动 accent：实测对 Explorer 的窗口显式设 ACCENT_DISABLED 会触发
+    /// 布局重排（展开成细长空面板），而且残留属性随 Explorer 重启已清空，无需每次重置。
     /// </summary>
     private static void ResetFlyoverAppearance(nint ov)
     {
@@ -291,11 +291,47 @@ internal static class TrayNativeShell
             NativeMethods.DwmSetWindowAttribute(ov, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
         }
         catch { }
-        try
+    }
+
+    /// <summary>
+    /// 等折叠区工具栏就绪（开机首次展开时 Explorer 可能还没把图标晋升进折叠区，
+    /// 工具栏为空/未排布）。就绪标准：按钮数 > 0 或超时（600ms 内每 150ms 试一次）。
+    /// </summary>
+    private static void WaitForFlyoverToolbarReady(nint toolbar)
+    {
+        for (var attempt = 0; attempt < 4; attempt++)
         {
-            _ = TaskbarNativeMethods.TrySetAccent(ov, TaskbarNativeMethods.AccentDisabled, 0u);
+            try
+            {
+                if (SendMessageTimeoutW(toolbar, TBButtonCount, 0, 0, SmToAbortIfHung, 300, out var countPtr)
+                    && countPtr > 0)
+                {
+                    return;
+                }
+            }
+            catch { }
+
+            Thread.Sleep(150);
         }
-        catch { }
+    }
+
+    /// <summary>
+    /// 展开后校验折叠区尺寸：开机首次展开时 Explorer 可能在我们 SetWindowPos 之后
+    /// 又自行重排（细长空面板）。尺寸偏离目标超过 1/4 就按目标重设一次。
+    /// </summary>
+    private static void HealFlyoverSize(nint ov, int width, int height)
+    {
+        Thread.Sleep(120);
+        if (!Native.IsWindow(ov) || !Native.IsWindowVisible(ov)) return;
+        if (!GetWindowRect(ov, out var rect)) return;
+        var w = rect.Right - rect.Left;
+        var h = rect.Bottom - rect.Top;
+        var tolW = Math.Max(24, width / 4);
+        var tolH = Math.Max(24, height / 4);
+        if (Math.Abs(w - width) > tolW || Math.Abs(h - height) > tolH)
+        {
+            SetWindowPos(ov, HWND_TOPMOST, 0, 0, width, height, 0x0002 | 0x0010 | 0x0040);   // NOMOVE | NOACTIVATE | SHOWWINDOW
+        }
     }
 
     /// <summary>展开折叠区时所属的窗口（顶栏）：点击它不算"点外面"，由它自己的开合逻辑处理。</summary>
@@ -486,6 +522,7 @@ internal static class TrayNativeShell
             if (ov == 0 || tb == 0) { Log("折叠区窗口不存在"); return; }
             ResetFlyoverAppearance(ov);
             ShowWindow(ov, 8);   // SW_SHOWNA
+            WaitForFlyoverToolbarReady(tb);
             Thread.Sleep(80);
             var (contentW, contentH) = ReadLayoutBounds(tb);
             if (contentW <= 0 || contentH <= 0) { contentW = 250; contentH = 160; }
@@ -494,6 +531,7 @@ internal static class TrayNativeShell
             var x = (int)(anchorCenterX - contentW / 2.0);
             var y = (int)(above ? edgeY - contentH - 8 : edgeY + 8);
             SetWindowPos(ov, HWND_TOPMOST, x, y, contentW, contentH, 0x0010 | 0x0040);   // NOACTIVATE | SHOWWINDOW
+            HealFlyoverSize(ov, contentW, contentH);
             // 关键：把前台交给折叠区（原生飞出的行为），这样"点外面收起"才成立、也不会闪退
             _flyoverForegroundAtShow = DockNativeMethods.GetForegroundWindow();
             SetForegroundWindow(ov);
@@ -543,6 +581,7 @@ internal static class TrayNativeShell
             if (ov == 0 || tb == 0) { Log("折叠区窗口不存在"); return; }
             ResetFlyoverAppearance(ov);
             ShowWindow(ov, 8);   // SW_SHOWNA
+            WaitForFlyoverToolbarReady(tb);
             Thread.Sleep(80);
             var (contentW, contentH) = ReadLayoutBounds(tb);
             if (contentW <= 0 || contentH <= 0) { contentW = 250; contentH = 160; }
@@ -569,6 +608,7 @@ internal static class TrayNativeShell
                     break;
             }
             SetWindowPos(ov, HWND_TOPMOST, x, y, contentW, contentH, 0x0010 | 0x0040);   // NOACTIVATE | SHOWWINDOW
+            HealFlyoverSize(ov, contentW, contentH);
             // 关键：把前台交给折叠区（原生飞出的行为），这样"点外面收起"才成立、也不会闪退
             _flyoverForegroundAtShow = DockNativeMethods.GetForegroundWindow();
             SetForegroundWindow(ov);
