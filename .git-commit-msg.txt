@@ -1,0 +1,17 @@
+修复与改进：托盘原生外观、控制中心圆角、管理员模式、自启动与游戏兼容
+
+- 托盘折叠区：移除全部自定义外观（暗色/模糊/圆角），恢复 Win10 原生样式；
+  展开前主动清除此前实验残留在 Explorer 窗口上的 DWM 属性
+- 控制中心：改为 layered + 真半透明（55% 灰黑），圆角由 WPF 自绘，
+  彻底解决 DWM accent 模糊层无视窗口区域导致的直角漏出；
+  修复 ApplyPlacement 带尺寸 SetWindowPos 破坏 SizeToContent 的几何错位
+- 快捷钮重排：[蓝牙][设置] / [截屏][退出]，"退出"（红色）走正常退出流程
+  （保存配置、恢复任务栏），经 DockHost.RequestAppExit → WidgetCoordinator.Exit
+- 管理员模式：app.manifest 改为 requireAdministrator；
+  开机自启动从注册表 Run 键迁移为计划任务（登录触发 + 最高权限，兼容清理旧键）
+- 开机黑屏修复：启动时等待 Explorer 任务栏就绪（最多 60 秒）再接管 shell；
+  启动阶段崩溃时先恢复原生任务栏/桌面图标再退出
+- 自动游戏模式：FullScreenWatcher 检测游戏级全屏（2 秒轮询）时自动隐藏
+  Dock/顶栏、暂停非必要轮询、强制摘除 WH_MOUSE_LL 低级鼠标钩子；
+  手动免打扰开关优先于自动
+- 移除屏幕亮度功能（DDC/CI 在应用内不可用，按需求整体删除）

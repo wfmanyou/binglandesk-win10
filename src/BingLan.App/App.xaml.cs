@@ -86,6 +86,9 @@ public partial class App : System.Windows.Application
                 Shutdown();
                 return;
             }
+            // 开机自启动时 Explorer 可能还没建好任务栏/桌面，提前接管会出现
+            // "原生桌面和冰蓝都不显示"的黑屏。等原生任务栏就绪（最多 60 秒）再接管。
+            WaitForShellReady();
             // The coordinator recovers the taskbar before applying its saved mode.
             _coordinator = new WidgetCoordinator(interactiveQa, dataDirectory, showOnboarding: true);
             _coordinator.Start();
@@ -101,7 +104,54 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Services.StartupLog.WriteCrash("Startup", ex);
+            if (!_startupCompleted)
+            {
+                TryRestoreNativeShell();
+            }
             Shutdown(1);
+        }
+    }
+
+    /// <summary>
+    /// 开机自启动（计划任务）会比 Explorer 就绪更早触发。等原生任务栏窗口出现且可见
+    /// 后再加 1.5 秒缓冲，确保接管时 shell 已稳定；非开机场景任务栏已在，立即通过。
+    /// </summary>
+    private static void WaitForShellReady()
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                var tray = Interop.TaskbarNativeMethods.FindWindowW("Shell_TrayWnd", null);
+                if (tray != 0 && Interop.NativeMethods.IsWindowVisible(tray))
+                {
+                    Thread.Sleep(1500);
+                    return;
+                }
+            }
+            catch
+            {
+                return;
+            }
+
+            Thread.Sleep(250);
+        }
+    }
+
+    /// <summary>启动阶段崩溃：先把原生任务栏/桌面图标恢复回来再退出，
+    /// 避免"冰蓝没起来、原生桌面也被藏了"的黑屏状态。</summary>
+    private static void TryRestoreNativeShell()
+    {
+        try
+        {
+            var directory = new Core.Services.LocalStateStore(null).DataDirectory;
+            Taskbar.TaskbarFullHideRecovery.Restore(attempts: 5);
+            Taskbar.TaskbarAdapter.RecoverFromCheckpoint(WidgetCoordinator.TaskbarCheckpointPath(directory));
+            Services.CleanDesktopAdapter.RecoverNow(WidgetCoordinator.CleanDesktopCheckpointPath(directory));
+        }
+        catch
+        {
         }
     }
 

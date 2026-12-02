@@ -38,7 +38,6 @@ internal static class TrayNativeShell
     private const uint TBGetButton = 0x0417;       // WM_USER+23
     private const uint TBButtonCount = 0x0418;     // WM_USER+24
     private const uint TBGetItemRect = 0x041D;     // WM_USER+29
-    private const int DwmwaUseImmersiveDarkMode = 20;
     private const uint SmToAbortIfHung = 0x0002;
     private const uint ProcessVmOperation = 0x0008;
     private const uint ProcessVmRead = 0x0010;
@@ -279,60 +278,24 @@ internal static class TrayNativeShell
     private static nint _mouseHook;
     private static HookProc? _mouseHookProc;
 
-    [DllImport("gdi32.dll")]
-    private static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowRgn(nint window, nint region, bool redraw);
-
-    /// <summary>把折叠区窗口裁成圆角矩形，与控制中心的圆角外观对齐（每次展开时重设）。
-    /// 模糊层不响应 SetWindowRgn，需再用 DwmEnableBlurBehindWindow 的区域单独裁一次。</summary>
-    private static void ApplyFlyoverRoundRegion(nint ov, int width, int height)
-    {
-        try { _ = SetWindowRgn(ov, CreateRoundRectRgn(0, 0, width + 1, height + 1, 24, 24), true); }
-        catch { }
-        try
-        {
-            var blur = new DwmBlurBehind
-            {
-                DwFlags = 1, // DWM_BB_ENABLE
-                Enable = 1,
-                Region = CreateRoundRectRgn(0, 0, width + 1, height + 1, 24, 24)
-            };
-            _ = DwmEnableBlurBehindWindow(ov, ref blur);
-        }
-        catch { }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DwmBlurBehind
-    {
-        public int DwFlags;
-        public int Enable;
-        public nint Region;
-        public int TransitionOnMaximized;
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmEnableBlurBehindWindow(nint window, ref DwmBlurBehind blur);
-
     /// <summary>
-    /// 把原生折叠区调成灰黑色毛玻璃：
-    /// 1. DWM 暗色模式（DWMWA_USE_IMMERSIVE_DARK_MODE）让 Explorer 把飞出画成暗色；
-    /// 2. WCA blur-behind（ACCENT 3，跨进程，与 Explorer 任务栏同一路径）提供模糊。
-    /// 注：ACCENT 3 的模糊层跨进程时响应不了圆角区域，圆角外会有一圈很淡的直角模糊，
-    /// 实测其他 accent（2/4）漏得更多，blur-behind 是表现最好的方案。
-    /// 属性挂在 Explorer 的窗口上，收起后再展开 Explorer 可能重置，因此每次展开前重涂。
+    /// 主动清除之前实验残留在折叠区窗口上的 DWM 属性（暗色模式/accent 模糊）。
+    /// 这些属性挂在 Explorer 的窗口上，Explorer 不重启就一直在——只删我们的代码
+    /// 不等于窗口恢复原样，必须每次展开前显式重置为系统默认。
     /// </summary>
-    private static void ApplyFlyoverDarkGlass(nint ov)
+    private static void ResetFlyoverAppearance(nint ov)
     {
         try
         {
-            var dark = 1;
-            NativeMethods.DwmSetWindowAttribute(ov, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+            var dark = 0;
+            NativeMethods.DwmSetWindowAttribute(ov, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
         }
         catch { }
-        _ = TaskbarNativeMethods.TrySetAccent(ov, TaskbarNativeMethods.AccentEnableBlurBehind, 0u);
+        try
+        {
+            _ = TaskbarNativeMethods.TrySetAccent(ov, TaskbarNativeMethods.AccentDisabled, 0u);
+        }
+        catch { }
     }
 
     /// <summary>展开折叠区时所属的窗口（顶栏）：点击它不算"点外面"，由它自己的开合逻辑处理。</summary>
@@ -388,6 +351,9 @@ internal static class TrayNativeShell
         }
         _mouseHookProc = null;
     }
+
+    /// <summary>游戏模式等场景强制摘掉全局低级鼠标钩子（若还挂着）。</summary>
+    internal static void EnsureClickGuardReleased() => UninstallFlyoverClickGuard();
 
     private static nint FlyoverMouseHook(int code, nint wParam, nint lParam)
     {
@@ -518,7 +484,7 @@ internal static class TrayNativeShell
             var ov = Native.FindWindowW("NotifyIconOverflowWindow", null);
             var tb = ov != 0 ? Native.FindWindowExW(ov, 0, "ToolbarWindow32", null) : 0;
             if (ov == 0 || tb == 0) { Log("折叠区窗口不存在"); return; }
-            ApplyFlyoverDarkGlass(ov);
+            ResetFlyoverAppearance(ov);
             ShowWindow(ov, 8);   // SW_SHOWNA
             Thread.Sleep(80);
             var (contentW, contentH) = ReadLayoutBounds(tb);
@@ -528,7 +494,6 @@ internal static class TrayNativeShell
             var x = (int)(anchorCenterX - contentW / 2.0);
             var y = (int)(above ? edgeY - contentH - 8 : edgeY + 8);
             SetWindowPos(ov, HWND_TOPMOST, x, y, contentW, contentH, 0x0010 | 0x0040);   // NOACTIVATE | SHOWWINDOW
-            ApplyFlyoverRoundRegion(ov, contentW, contentH);
             // 关键：把前台交给折叠区（原生飞出的行为），这样"点外面收起"才成立、也不会闪退
             _flyoverForegroundAtShow = DockNativeMethods.GetForegroundWindow();
             SetForegroundWindow(ov);
@@ -576,7 +541,7 @@ internal static class TrayNativeShell
             var ov = Native.FindWindowW("NotifyIconOverflowWindow", null);
             var tb = ov != 0 ? Native.FindWindowExW(ov, 0, "ToolbarWindow32", null) : 0;
             if (ov == 0 || tb == 0) { Log("折叠区窗口不存在"); return; }
-            ApplyFlyoverDarkGlass(ov);
+            ResetFlyoverAppearance(ov);
             ShowWindow(ov, 8);   // SW_SHOWNA
             Thread.Sleep(80);
             var (contentW, contentH) = ReadLayoutBounds(tb);
@@ -604,7 +569,6 @@ internal static class TrayNativeShell
                     break;
             }
             SetWindowPos(ov, HWND_TOPMOST, x, y, contentW, contentH, 0x0010 | 0x0040);   // NOACTIVATE | SHOWWINDOW
-            ApplyFlyoverRoundRegion(ov, contentW, contentH);
             // 关键：把前台交给折叠区（原生飞出的行为），这样"点外面收起"才成立、也不会闪退
             _flyoverForegroundAtShow = DockNativeMethods.GetForegroundWindow();
             SetForegroundWindow(ov);

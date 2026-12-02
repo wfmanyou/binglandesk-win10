@@ -85,6 +85,7 @@ public sealed partial class WidgetCoordinator : IDisposable
     private TrayMenuItem? _gameModeMenuItem;
     private string _trayBaseText = "冰蓝桌面";
     private bool _gameModeActive;
+    private bool _autoGameModeEngaged;
     private bool _desktopHidden;
     private bool _temporaryNativeDesktopActive;
     private bool _widgetsHiddenByNativeToggle;
@@ -204,6 +205,8 @@ public sealed partial class WidgetCoordinator : IDisposable
         _dock.TryOpenTrayForApplication = TryOpenTrayForApplication;
         _dock.LoadHiddenTrayIconsAsync = LoadHiddenTrayIconsAsync;
         _dock.OpenTrayOverflow = () => _topBarEnvironment.OpenTrayOverflow();
+        // 控制中心"退出"按钮 → 正常退出流程（保存状态、恢复任务栏）
+        _dock.RequestAppExit = () => Exit();
         StartupLog.Open(_store.DataDirectory);
         UiDiagnostics.Start(
             Dispatcher.CurrentDispatcher,
@@ -244,6 +247,7 @@ public sealed partial class WidgetCoordinator : IDisposable
         AccessibilityThemeManager.HighContrastChanged += OnHighContrastChanged;
         _fullScreenWatcher.Changed += UpdateSamplingMode;
         _fullScreenWatcher.Changed += () => _cornerReveal.SetSuspended(_fullScreenWatcher.IsGameLikeFullScreenInFront);
+        _fullScreenWatcher.Changed += OnFullScreenChangedForGameMode;
         _cornerReveal.Raised += () => _dock.EnsureAboveDesktop();
         _taskbar.ExplorerRestarted += () =>
         {
@@ -907,6 +911,37 @@ public sealed partial class WidgetCoordinator : IDisposable
 
     internal void ToggleGameMode() => SetGameMode(!_gameModeActive);
 
+    /// <summary>
+    /// 自动游戏模式：前台出现"游戏级全屏"（覆盖整块显示器、非最大化窗口，检测由
+    /// FullScreenWatcher 每 2 秒完成）时自动隐藏 Dock/顶栏并暂停非必要轮询，避免
+    /// 无边框全屏游戏被悬浮条遮挡、误触或被轮询抢帧；退出全屏自动恢复。
+    /// 手动开关优先：手动开启后不自动退出；游戏中手动退出后本次全屏期间不再自动进入。
+    /// </summary>
+    private void OnFullScreenChangedForGameMode()
+    {
+        try
+        {
+            var fullScreen = _fullScreenWatcher.IsGameLikeFullScreenInFront;
+            if (fullScreen && !_gameModeActive && !_autoGameModeEngaged)
+            {
+                _autoGameModeEngaged = true;
+                SetGameMode(true);
+            }
+            else if (!fullScreen && _autoGameModeEngaged)
+            {
+                _autoGameModeEngaged = false;
+                if (_gameModeActive)
+                {
+                    SetGameMode(false);
+                }
+            }
+        }
+        catch
+        {
+            // 检测失败不影响正常显隐逻辑
+        }
+    }
+
     internal void SetGameMode(bool active)
     {
         if (_isExiting || _exitRequested || _gameModeActive == active)
@@ -924,6 +959,8 @@ public sealed partial class WidgetCoordinator : IDisposable
             {
                 _peek.End(restoreForeground: false);
             }
+            // 全局低级鼠标钩子会给系统输入加延迟、也是反作弊敏感点，进游戏模式即摘
+            TrayNativeShell.EnsureClickGuardReleased();
         }
 
         _topBar.SetSuppressed(active);

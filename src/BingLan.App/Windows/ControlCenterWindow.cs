@@ -26,24 +26,6 @@ internal sealed class ControlCenterWindow : Window, IDisposable
     private const int WmMouseActivate = 0x0021;
     private const int MaNoActivate = 3;
 
-    [DllImport("gdi32.dll")]
-    private static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowRgn(nint window, nint region, bool redraw);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmEnableBlurBehindWindow(nint window, ref DwmBlurBehind blur);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DwmBlurBehind
-    {
-        public int DwFlags;
-        public int Enable;
-        public nint Region;
-        public int TransitionOnMaximized;
-    }
-
     private readonly Window _owner;
     private readonly FrameworkElement _anchor;
     private readonly Func<DockEdge> _edge;
@@ -56,12 +38,9 @@ internal sealed class ControlCenterWindow : Window, IDisposable
     private readonly TextBlock _wifiDetail;
     private readonly TextBlock _wifiNotice;
     private readonly TextBlock _volumeValue;
-    private readonly TextBlock _brightnessValue;
     private readonly Slider _volumeSlider;
-    private readonly Slider _brightnessSlider;
-    private readonly FrameworkElement _brightnessBlock;
-    private readonly Border _muteButton;
-    private readonly TextBlock _muteLabel;
+    // 主音量当前是否静音（由音频快照刷新；滑条内的静音小按钮用）
+    private bool _isMasterMuted;
     private readonly FrameworkElement _networkSection;
     private readonly StackPanel _wifiList = new();
     // 网络卡片图标槽：WLAN / 以太网图标随真实连接类型切换
@@ -74,12 +53,12 @@ internal sealed class ControlCenterWindow : Window, IDisposable
     private HwndSource? _source;
     private TopBarNetworkSnapshot? _network;
     private double _estimatedHeight = 420;
-    private bool _sizeSettled;
     private bool _explicitClose;
     private int _networkGeneration;
     private bool _applying;
     private bool _disposed;
     private bool _lastButtonDown;
+    private readonly Action? _requestExit;
 
     internal ControlCenterWindow(
         Window owner,
@@ -88,7 +67,8 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         Func<PixelRect> dockBounds,
         Func<PixelRect> workArea,
         Func<DockGlass> glass,
-        Action<bool> closed)
+        Action<bool> closed,
+        Action? requestExit = null)
     {
         _owner = owner;
         _anchor = anchor;
@@ -96,9 +76,14 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         _dockBounds = dockBounds;
         _workArea = workArea;
         _closed = closed;
+        _requestExit = requestExit;
 
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
+        // layered（AllowsTransparency=true）+ 真半透明表面：圆角由 WPF 自绘 alpha 完成，
+        // 天然完美。为什么不用毛玻璃：Win10 的 DWM accent 模糊层（ACCENT 3/4）由 DWM
+        // 单独合成、无视窗口区域（SetWindowRgn）和窗口形状，圆角外必然漏出方形模糊层
+        // （托盘折叠区实验同结论）。半透明 = 55% 灰黑表面（见构造函数），无模糊、清透。
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         ShowInTaskbar = false;
@@ -129,14 +114,8 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         _wifiDetail = Label(10.5, FontWeights.Normal, 0.72);
         _wifiNotice = Label(10.5, FontWeights.Normal, 0.72);
         _volumeValue = Label(10.5, FontWeights.Normal, 0.75);
-        _brightnessValue = Label(10.5, FontWeights.Normal, 0.75);
         _volumeSlider = CreateGlassSlider("#66B7F0", "#EAF6FF");
-        _brightnessSlider = CreateGlassSlider("#7FD9C0", "#F2FBF6");
         _volumeSlider.ValueChanged += OnVolumeChanged;
-        _brightnessSlider.ValueChanged += OnBrightnessChanged;
-        (_muteButton, _muteLabel) = CreateRoundAction("静音", "#3AA9A0", "切换系统静音", ToggleMute);
-        _brightnessBlock = BuildSliderTile(
-            "显示器亮度 · 实时调节", _brightnessSlider, _brightnessValue, new Thickness(0, 8, 0, 0));
         _networkSection = BuildNetworkSection();
 
         _surface = new Border
@@ -164,7 +143,6 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         SizeChanged += (_, _) =>
         {
             ApplyPlacement();
-            ApplyWindowRegion();
         };
         Closed += (_, _) =>
         {
@@ -187,7 +165,6 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         Show();
         _ = RefreshWifiAsync();
         _ = RefreshVolumeAsync();
-        _ = RefreshBrightnessAsync();
     }
 
     internal new void Close()
@@ -207,6 +184,7 @@ internal sealed class ControlCenterWindow : Window, IDisposable
     private void CloseWindow()
     {
         _watchTimer.Stop();
+        _regionSettleTimer?.Stop();
         if (_source is not null)
         {
             _source.RemoveHook(PreventActivation);
@@ -223,48 +201,38 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         var style = NativeMethods.GetWindowLongPtr(handle, NativeMethods.GwlExStyle);
         NativeMethods.SetWindowLongPtr(handle, NativeMethods.GwlExStyle,
             (nint)((long)style | NativeMethods.WsExNoActivate | NativeMethods.WsExToolWindow));
-        // Win10 毛玻璃：用 blur-behind（ACCENT 3）而不是亚克力（ACCENT 4）。
-        // 亚克力的模糊层铺满矩形窗口且不响应圆角区域，圆角外会漏出直角模糊；
-        // blur-behind 的模糊范围可以用 DwmEnableBlurBehindWindow 的区域参数裁成圆角
-        //（灰黑色 tint 由 WPF 表面自绘，见构造函数）。
-        _ = TaskbarNativeMethods.TrySetAccent(handle,
-            TaskbarNativeMethods.AccentEnableBlurBehind, 0u);
+        // 不上任何 DWM accent（见构造函数注释：模糊层无视窗口形状，必漏直角）。
         ApplyPlacement();
-        ApplyWindowRegion();
+        // SizeToContent 布局完成后高度还会变（WLAN 列表异步加载），延迟补定位几帧，
+        // 确保位置始终贴合锚点。
+        _regionSettleTicks = 0;
+        _regionSettleTimer?.Stop();
+        _regionSettleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250),
+            DispatcherPriority.Background, (_, _) =>
+            {
+                if (!IsVisible || _source is null)
+                {
+                    _regionSettleTimer?.Stop();
+                    return;
+                }
+
+                ApplyPlacement();
+                if (++_regionSettleTicks >= 6)
+                {
+                    _regionSettleTimer?.Stop();
+                }
+            }, Dispatcher);
+        _regionSettleTimer.Start();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (!IsVisible) return;
             ApplyPlacement();
-            ApplyWindowRegion();
             _watchTimer.Start();
         });
     }
 
-    /// <summary>
-    /// 把窗口裁成圆角矩形：SizeToContent 高度随 WLAN 列表变化，需在 SizeChanged 重设。
-    /// 同时把 blur-behind 模糊层也裁成同样的圆角（模糊层不响应窗口区域 SetWindowRgn，
-    /// 必须用 DwmEnableBlurBehindWindow 单独裁，否则圆角外仍有一圈直角模糊）。
-    /// </summary>
-    private void ApplyWindowRegion()
-    {
-        if (_source is null) return;
-        var dpi = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice
-            ?? System.Windows.Media.Matrix.Identity;
-        var scale = Math.Max(1, dpi.M11);
-        var radius = (int)Math.Round(18 * scale);
-        var width = (int)Math.Ceiling((ActualWidth > 0 ? ActualWidth : Width) * scale);
-        var height = (int)Math.Ceiling((ActualHeight > 0 ? ActualHeight : _estimatedHeight) * scale);
-        if (width <= 0 || height <= 0) return;
-        // SetWindowRgn 之后系统接管区域，DwmEnableBlurBehindWindow 需要独立区域
-        _ = SetWindowRgn(_source.Handle, CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius), true);
-        var blur = new DwmBlurBehind
-        {
-            DwFlags = 1, // DWM_BB_ENABLE
-            Enable = 1,
-            Region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius)
-        };
-        _ = DwmEnableBlurBehindWindow(_source.Handle, ref blur);
-    }
+    private byte _regionSettleTicks;
+    private DispatcherTimer? _regionSettleTimer;
 
     private nint PreventActivation(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
@@ -281,17 +249,11 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         if (_source is null) return;
         var height = ActualHeight > 0 ? ActualHeight : _estimatedHeight;
         var rect = CalculateScreenRect(ActualWidth > 0 ? ActualWidth : Width, height);
-        if (_sizeSettled)
-        {
-            // A size-changing SetWindowPos resets SizeToContent to Manual, so after the
-            // first frame only re-anchor the position and let WPF own the height.
-            NativeMethods.SetWindowPos(_source.Handle, 0, rect.X, rect.Y, 0, 0,
-                NativeMethods.SwpNoSize | NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
-            return;
-        }
-        _sizeSettled = true;
-        NativeMethods.SetWindowPos(_source.Handle, 0, rect.X, rect.Y, rect.Width, rect.Height,
-            NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
+        // 始终只定位、不设尺寸（SwPNoSize）：带尺寸的 SetWindowPos 会把 SizeToContent
+        // 重置为 Manual，窗口高度从此锁死在估算值，顶部几何错位、圆角裁不到。
+        // 高度交给 WPF 按内容自适应（SizeToContent=Height），SizeChanged 再重新定位。
+        NativeMethods.SetWindowPos(_source.Handle, 0, rect.X, rect.Y, 0, 0,
+            NativeMethods.SwpNoSize | NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
     }
 
     private (int X, int Y, int Width, int Height) CalculateScreenRect(double widthDip, double heightDip)
@@ -364,10 +326,8 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         root.Children.Add(BuildTopTiles());
         // _networkSection 在构造函数中已通过 BuildNetworkSection() 初始化（去掉链接版）
         root.Children.Add(_networkSection);
-        // 声音区：移植自顶栏音量飞出（静音 + 主音量滑条 + 输出设备切换）
+        // 声音区：屏幕亮度（DDC/CI）+ 静音 + 主音量滑条 + 输出设备切换
         root.Children.Add(BuildVolumeSection());
-        // _brightnessBlock 在构造函数中已初始化
-        root.Children.Add(_brightnessBlock);
         return root;
     }
 
@@ -587,7 +547,13 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         };
         quick.SetResourceReference(BackgroundProperty, "FloatingGlassControlBrush");
         var actions = new StackPanel();
-        actions.Children.Add(BuildActionRow(_muteButton, CreateRoundAction("设置", "#8B5CF6",
+        // 退出按钮（红色）：与蓝牙互换位置后落在右下角
+        actions.Children.Add(BuildActionRow(CreateRoundAction("蓝牙", "#2E7DFF",
+            "打开 Windows 蓝牙设置", () =>
+            {
+                Close();
+                ShellSurfaceService.OpenSystemSettings("ms-settings:bluetooth");
+            }).Button, CreateRoundAction("设置", "#8B5CF6",
             "打开 Windows 设置", () =>
             {
                 Close();
@@ -598,12 +564,8 @@ internal sealed class ControlCenterWindow : Window, IDisposable
             {
                 Close();
                 ShellSurfaceService.OpenSystemSettings("ms-screenclip:");
-            }).Button, CreateRoundAction("蓝牙", "#2E7DFF",
-            "打开 Windows 蓝牙设置", () =>
-            {
-                Close();
-                ShellSurfaceService.OpenSystemSettings("ms-settings:bluetooth");
-            }).Button));
+            }).Button, CreateRoundAction("退出", "#E5484D",
+            "退出冰蓝桌面", RequestAppExit).Button));
         quick.Child = actions;
         Grid.SetColumn(quick, 2);
         tiles.Children.Add(quick);
@@ -1032,9 +994,22 @@ internal sealed class ControlCenterWindow : Window, IDisposable
 
     private async Task ToggleMuteAsync()
     {
-        var muted = _muteLabel.Text == "取消静音";
-        var applied = await Task.Run(() => TopBarSystemInfo.SetMasterMute(!muted));
+        var applied = await Task.Run(() => TopBarSystemInfo.SetMasterMute(!_isMasterMuted));
         if (applied) await RefreshVolumeAsync();
+    }
+
+    /// <summary>退出冰蓝桌面：优先走协调器的正常退出（保存状态、恢复任务栏）。</summary>
+    private void RequestAppExit()
+    {
+        Close();
+        if (_requestExit is { } exit)
+        {
+            exit();
+        }
+        else
+        {
+            Application.Current?.Shutdown();
+        }
     }
 
     private async Task RefreshWifiAsync()
@@ -1223,8 +1198,8 @@ internal sealed class ControlCenterWindow : Window, IDisposable
                 _volumeValue.Text = "音量 不可用";
                 _volumeSlider.IsEnabled = false;
             }
-            _muteLabel.Text = snapshot.Available && snapshot.MasterMuted ? "取消静音" : "静音";
-            UpdateVolumeMuteVisual(snapshot.Available && snapshot.MasterMuted);
+            _isMasterMuted = snapshot.Available && snapshot.MasterMuted;
+            UpdateVolumeMuteVisual(_isMasterMuted);
         }
         finally
         {
@@ -1239,33 +1214,6 @@ internal sealed class ControlCenterWindow : Window, IDisposable
         var percent = (int)Math.Round(e.NewValue);
         _volumeValue.Text = $"音量 {percent}%";
         var applied = await Task.Run(() => TopBarSystemInfo.SetMasterVolume(percent));
-        if (applied && _muteLabel.Text == "取消静音") _muteLabel.Text = "静音";
-    }
-
-    private async Task RefreshBrightnessAsync()
-    {
-        var snapshot = await Task.Run(TopBarPowerInterop.ReadBatterySnapshot);
-        if (_disposed) return;
-        _brightnessBlock.Visibility = snapshot.BrightnessSupported ? Visibility.Visible : Visibility.Collapsed;
-        if (!snapshot.BrightnessSupported) return;
-        _applying = true;
-        try
-        {
-            _brightnessSlider.Value = snapshot.BrightnessPercent;
-            _brightnessValue.Text = $"亮度 {snapshot.BrightnessPercent}%";
-        }
-        finally
-        {
-            _applying = false;
-        }
-    }
-
-    private async void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_applying) return;
-        var percent = (int)Math.Round(e.NewValue);
-        _brightnessValue.Text = $"亮度 {percent}%";
-        // Drag fires many changes; the IOCTL writes are cheap and order-preserving.
-        _ = await Task.Run(() => TopBarPowerInterop.SetBuiltInBrightness(percent));
+        if (applied) _isMasterMuted = false;
     }
 }

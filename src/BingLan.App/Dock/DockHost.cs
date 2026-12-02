@@ -64,6 +64,8 @@ internal sealed class DockHost : IDisposable
     internal Func<nint, TraySnapshot, bool, CancellationToken,
         Task<(TrayPanelEntry[]? Entries, bool NeedsRetry)>>? LoadHiddenTrayIconsAsync { get; set; }
     internal Action? OpenTrayOverflow { get; set; }
+    // 控制中心"退出"按钮：转发给每个 dock 窗口，再传给控制中心
+    internal Action? RequestAppExit { get; set; }
     internal Func<bool> IsLauncherEnabled { get; set; } = () => true;
     internal Func<IReadOnlyDictionary<string, ScreenSurfacePreferences>?>? ReadScreenPreferences { get; set; }
     internal Func<string, ScreenSurfacePreferences?>? GetOrCreateScreenPreferences { get; set; }
@@ -185,6 +187,7 @@ internal sealed class DockHost : IDisposable
             TryOpenTrayForApplication = TryOpenTrayForApplication,
             LoadHiddenTrayIconsAsync = LoadHiddenTrayIconsAsync,
             OpenTrayOverflow = OpenTrayOverflow,
+            RequestAppExit = RequestAppExit,
             LauncherEnabled = IsLauncherEnabled()
         };
         if (LauncherRequested is not null)

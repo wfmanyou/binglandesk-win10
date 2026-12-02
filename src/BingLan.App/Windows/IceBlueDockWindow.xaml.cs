@@ -198,6 +198,8 @@ public partial class IceBlueDockWindow : Window
     internal Func<nint, TraySnapshot, bool, CancellationToken,
         Task<(TrayPanelEntry[]? Entries, bool NeedsRetry)>>? LoadHiddenTrayIconsAsync { get; set; }
     internal Action? OpenTrayOverflow { get; set; }
+    // 控制中心"退出"按钮：由协调器绑定到正常退出流程（保存状态、恢复任务栏）
+    internal Action? RequestAppExit { get; set; }
 
     internal IceBlueDockWindow(DockState state, DesktopStyleState? style = null, DockRuntime? runtime = null)
     {
@@ -1321,7 +1323,8 @@ public partial class IceBlueDockWindow : Window
             {
                 if (!explicitClose) _controlCenterClosedTick = Environment.TickCount64;
                 if (ReferenceEquals(_controlCenter, panel)) _controlCenter = null;
-            });
+            },
+            RequestAppExit);
         _controlCenter = panel;
         panel.Open();
     }
